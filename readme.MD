@@ -1,379 +1,315 @@
+# 🔐 JWT Auth — E-Commerce Grade Authentication System
 
-# 🚀 Shopora Backend API: Enterprise-Grade Authentication & Access Management System
-
-Welcome to the official repository of the **Shopora Backend Architecture**. This project serves as the foundational core for a premium, independent e-commerce platform. It is a highly scalable, secure, and modern backend system engineered with advanced Python backend technologies. 
-
-Built on top of Django and Django REST Framework (DRF), this system replaces the outdated, monolithic authentication approaches with a modern, decoupled, and highly secure Role-Based Access Control (RBAC) architecture. It completely overhauls the default Django `User` model to provide a seamless, dual-authentication experience (Email and Mobile) while enforcing strict brute-force protection and dynamic JWT-based session management.
+A production-ready, plug-and-play JWT authentication backend built with **Django** and **Django REST Framework**. Supports **Customer**, **Vendor**, and **Admin** roles with email/mobile login, OTP-based email verification, password reset, and Google OAuth2 login — ready to drop into any e-commerce project.
 
 ---
 
-## 📑 Table of Contents
+## ✨ Features
 
-1. [Project Overview & Philosophy](#1-project-overview--philosophy)
-2. [Core Features & Capabilities](#2-core-features--capabilities)
-3. [Technology Stack](#3-technology-stack)
-4. [System Architecture & Design Decisions](#4-system-architecture--design-decisions)
-5. [Complete Folder Structure](#5-complete-folder-structure)
-6. [Local Environment Setup (Step-by-Step)](#6-local-environment-setup-step-by-step)
-7. [Comprehensive API Documentation](#7-comprehensive-api-documentation)
-8. [Role-Based Access Control (RBAC) Details](#8-role-based-access-control-rbac-details)
-9. [Security Mechanisms & Threat Mitigation](#9-security-mechanisms--threat-mitigation)
-10. [Password Management & OTP Flow](#10-password-management--otp-flow)
-11. [Integrated Frontend Testing UI](#11-integrated-frontend-testing-ui)
-12. [Deployment Checklist](#12-deployment-checklist)
-13. [Troubleshooting & FAQs](#13-troubleshooting--faqs)
-14. [Developer Details](#14-developer-details)
+| Feature | Details |
+|---|---|
+| 🔑 Dual Login | Email **or** Mobile number se login |
+| 👥 Role System | Customer · Vendor · Admin |
+| 📧 Email Verification | OTP (10 min expiry) |
+| 🔄 JWT Tokens | Access (15 min) + Refresh (7 days), rotating & blacklisted on logout |
+| 🔒 Password Reset | OTP-based, no long URLs |
+| 🛡️ Brute Force Protection | Django Axes — 5 attempts ke baad IP lock |
+| 🌐 Google Login | OAuth2 id_token verify |
+| 🏪 Vendor System | Shop info + Admin approval flow |
+| 📖 API Docs | Auto-generated Swagger UI at `/api/docs/` |
+| 🔐 Secure Config | All secrets `.env` mein — hardcoded kuch nahi |
 
 ---
 
-## 1. Project Overview & Philosophy
+## 🛠️ Tech Stack
 
-In the modern web ecosystem, standard username-password authentication is no longer sufficient. Users expect flexibility, while administrators require granular security controls. This project was conceptualized to solve three major backend challenges:
-* **Frictionless Onboarding:** Removing the mandatory `username` field and allowing users to authenticate via their Email ID or Mobile Number dynamically.
-* **Hierarchical Security:** Implementing a Zero-Trust architecture where every API endpoint strictly verifies the user's explicit role (Admin, Manager, or Employee) before serving data.
-* **Threat Resistance:** Automating defenses against credential stuffing and brute-force attacks at the application layer.
-
-This system is designed with robust system architecture principles, ensuring that as the platform scales to handle thousands of concurrent transactions, the authentication bottleneck is practically eliminated.
-
----
-
-## 2. Core Features & Capabilities
-
-* **Custom User Model:** A fully overridden Django `AbstractUser` model. `username` is permanently removed. The primary identifier is `email`, tightly coupled with an optional but unique `mobile` field.
-* **Smart Dual-Authentication Engine:** A custom authentication backend (`EmailOrMobileBackend`) that intelligently routes login requests by checking if the incoming credential matches an email address pattern or a mobile number pattern.
-* **Stateless JWT Authentication:** Powered by `rest_framework_simplejwt`. Issues short-lived Access Tokens (15 minutes) and rotating Refresh Tokens (7 days), immediately blacklisting old tokens upon rotation to prevent replay attacks.
-* **Role-Based Access Control (RBAC):** Custom DRF permission classes (`IsAdminUser`, `IsManagerUser`) that intercept requests and validate the embedded token role against the required endpoint role.
-* **Automated Brute-Force Protection:** Integrated with `django-axes`. Automatically locks out IP addresses and user accounts after 5 consecutive failed login attempts, initiating a strict cool-off period.
-* **Modern OTP-Based Password Recovery:** Deprecates long, clunky reset links in favor of secure, time-sensitive 6-digit OTPs dispatched directly to the user's email via SMTP.
-* **Auto-Generated OpenAPI Documentation:** Integrated with `drf-spectacular` to provide a real-time Swagger UI interface for seamless frontend collaboration and API testing.
-* **CORS Enabled:** Fully configured `django-cors-headers` to accept cross-origin requests from decoupled React, Vue, or vanilla JavaScript frontend applications.
+- **Python** 3.10+
+- **Django** 4.2+
+- **Django REST Framework** 3.15+
+- **djangorestframework-simplejwt** — JWT tokens
+- **django-axes** — Brute force protection
+- **django-cors-headers** — CORS handling
+- **drf-spectacular** — Swagger API docs
+- **google-auth** — Google OAuth2 verification
+- **python-dotenv** — Environment variables
 
 ---
 
-## 3. Technology Stack
+## 📁 Project Structure
 
-### Core Backend
-* **Language:** Python 3.12+
-* **Framework:** Django 6.x
-* **API Toolkit:** Django REST Framework (DRF)
-* **Database:** SQLite3 (Local/Development) / Ready for PostgreSQL (Production)
-
-### Security & Authentication
-* **Tokens:** `djangorestframework-simplejwt`
-* **Attack Mitigation:** `django-axes`
-* **Password Reset:** `django-rest-passwordreset`
-* **Cross-Origin:** `django-cors-headers`
-
-### Documentation & Tooling
-* **API Specs:** `drf-spectacular` (OpenAPI 3.0)
-* **Testing Frontend:** Vanilla JS, Tailwind CSS, SweetAlert2 (Single-file `index.html`)
-
----
-
-## 4. System Architecture & Design Decisions
-
-### Why a Custom User Model?
-By default, Django relies heavily on the `username` field. For a modern e-commerce platform, forcing a user to remember a unique username creates friction. By implementing `BaseUserManager`, we enforce `email` as the `USERNAME_FIELD`. Furthermore, we embedded a `role` attribute directly into the user model. This avoids the overhead of querying separate `Group` tables on every API call, ensuring microsecond response times during authorization checks.
-
-### The Authentication Flow
-1.  The client submits credentials to `/api/login/`.
-2.  The request hits the `EmailOrMobileBackend`.
-3.  The database executes a complex `Q` object query: `Q(email=username) | Q(mobile=username)`.
-4.  Upon success, the `MyTokenObtainPairSerializer` generates a JWT.
-5.  *Crucial Step:* The payload of the JWT is intercepted and injected with custom claims: `role`, `email`, and `full_name`. This allows the frontend to render user-specific UI components without needing to make a secondary `/api/me/` network request.
-
----
-
-## 5. Complete Folder Structure
-
-Understanding the repository layout is critical for seamless navigation.
-
-```text
-shopora_backend/
+```
+jwt-auth/
+├── manage.py
+├── requirements.txt
+├── .env.example              ← copy karke .env banao
+├── .gitignore
 │
-├── manage.py                   # Django execution script
-├── db.sqlite3                  # Development database
-├── debug.log                   # Application logging file
-├── requirements.txt            # Dependency definitions
+├── jwtproject/               ← Django project config
+│   ├── settings.py           ← env-based, secure settings
+│   └── urls.py               ← root URLs + Swagger
 │
-├── jwtproject/                 # Main Project Configuration
-│   ├── __init__.py
-│   ├── asgi.py                 # Async server gateway interface
-│   ├── settings.py             # Core settings (Axes, JWT, SMTP configured here)
-│   ├── urls.py                 # Root URL router (Swagger, API routes)
-│   └── wsgi.py                 # Web server gateway interface
-│
-├── jwtapp/                     # Core Authentication Application
-│   ├── __init__.py
-│   ├── admin.py                # Custom UserAdmin interface configuration
-│   ├── apps.py
-│   ├── backends.py             # Logic for Email/Mobile dual authentication
-│   ├── models.py               # AbstractUser implementation
-│   ├── permissions.py          # Custom RBAC validation classes
-│   ├── serializers.py          # Data transformation & validation logic
-│   ├── urls.py                 # App-specific API endpoints
-│   ├── utils.py                # Global custom exception handlers
-│   └── views.py                # Business logic and endpoint controllers
-│
-└── frontend_test/
-    └── index.html              # Fully functional Tailwind + JS testing interface
+└── jwtapp/                   ← Main auth app
+    ├── models.py             ← User (UUID PK) + OTPVerification
+    ├── serializers.py        ← Register, Login, Verify, Profile
+    ├── views.py              ← All API logic
+    ├── urls.py               ← All endpoints
+    ├── permissions.py        ← IsAdminUser, IsVendorUser, etc.
+    ├── backends.py           ← Email/Mobile dual login
+    ├── admin.py              ← Django admin with vendor approval
+    └── utils.py              ← Custom exception handler
 ```
 
 ---
 
-## 6. Local Environment Setup (Step-by-Step)
+## ⚙️ Setup
 
-Follow these explicit instructions to mirror the development environment on your local machine.
-
-### Step 6.1: Prerequisites
-Ensure you have the following installed on your system:
-* Python 3.10 or higher (`python --version`)
-* Pip (Python package installer)
-* Git
-
-### Step 6.2: Clone & Isolate
-It is highly recommended to isolate the project dependencies using a virtual environment to avoid global package conflicts.
+### 1. Clone & Virtual Environment
 
 ```bash
-# Clone the repository
-git clone https://github.com/yourusername/shopora-backend.git
-cd shopora-backend
+git clone https://github.com/yourusername/jwt-auth.git
+cd jwt-auth
 
-# Create a virtual environment
 python -m venv venv
-
-# Activate the virtual environment
-# On Windows:
-venv\Scripts\activate
-# On macOS/Linux:
-source venv/bin/activate
+source venv/bin/activate        # Windows: venv\Scripts\activate
 ```
 
-### Step 6.3: Install Dependencies
+### 2. Install Dependencies
+
 ```bash
 pip install -r requirements.txt
 ```
-*(If `requirements.txt` is missing, manually install: `pip install django djangorestframework djangorestframework-simplejwt django-cors-headers django-axes django-rest-passwordreset drf-spectacular`)*
 
-### Step 6.4: Environment Configuration (SMTP)
-For the OTP password reset feature to work, the application requires SMTP credentials. In `jwtproject/settings.py`, locate the email configuration and update it:
-
-```python
-EMAIL_BACKEND = 'django.core.mail.backends.smtp.EmailBackend'
-EMAIL_HOST = 'smtp.gmail.com'
-EMAIL_USE_TLS = True
-EMAIL_PORT = 587
-EMAIL_HOST_USER = 'your-email@gmail.com'
-EMAIL_HOST_PASSWORD = 'your-16-digit-app-password' # Do not use your regular password
-```
-
-### Step 6.5: Database Initialization
-Apply the migrations to build the SQLite database schema, including the custom user model and Django Axes tracking tables.
+### 3. Environment Variables
 
 ```bash
-python manage.py makemigrations jwtapp
+cp .env.example .env
+```
+
+`.env` file mein ye fill karo:
+
+```env
+SECRET_KEY=your-super-secret-key
+DEBUG=True
+EMAIL_HOST_USER=your@gmail.com
+EMAIL_HOST_PASSWORD=your-16-digit-app-password
+GOOGLE_OAUTH2_CLIENT_ID=your-client-id.apps.googleusercontent.com
+```
+
+> **Gmail App Password kaise banaye?**
+> Google Account → Security → 2-Step Verification ON → App Passwords → Generate 16-digit password.
+
+### 4. Migrate & Run
+
+```bash
+python manage.py makemigrations
 python manage.py migrate
-```
-
-### Step 6.6: Create the Master Admin (Superuser)
-You must create an initial admin account to access the backend interface.
-
-```bash
 python manage.py createsuperuser
-# Prompt: Email address: admin@shopora.com
-# Prompt: Full name: System Admin
-# Prompt: Password: [SecurePassword]
-```
-
-### Step 6.7: Launch the Server
-```bash
 python manage.py runserver
 ```
-The application is now actively listening at `http://127.0.0.1:8000/`.
+
+Swagger UI: **http://127.0.0.1:8000/api/docs/**
 
 ---
 
-## 7. Comprehensive API Documentation
+## 📡 API Endpoints
 
-For interactive testing, navigate to `http://127.0.0.1:8000/api/docs/` in your browser to access the automated Swagger UI. Below is the detailed technical specification for the endpoints.
+### Auth
 
-### Authentication Endpoints
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `POST` | `/api/register/` | Register (customer/vendor) | ❌ |
+| `POST` | `/api/login/` | Login — email ya mobile | ❌ |
+| `POST` | `/api/logout/` | Logout + token blacklist | ✅ |
+| `POST` | `/api/token/refresh/` | Access token refresh | ❌ |
+| `POST` | `/api/auth/google/` | Google OAuth2 login | ❌ |
 
-#### 1. Register a New User
-* **Endpoint:** `/api/register/`
-* **Method:** `POST`
-* **Description:** Creates a new user. For security reasons, the `role` is hardcoded to `employee` at creation. Only an Admin can elevate this role later.
-* **Request Body (JSON):**
-    ```json
-    {
-        "full_name": "Sagar Kumar",
-        "email": "sagar@example.com",
-        "mobile": "9876543210",
-        "password": "StrongPassword123!"
-    }
-    ```
-* **Success Response (201 Created):** User object data.
+### Email Verification
 
-#### 2. User Login (Obtain JWT)
-* **Endpoint:** `/api/login/`
-* **Method:** `POST`
-* **Description:** Accepts either an email or mobile number in the `email` key. Returns custom-injected JWTs.
-* **Request Body (JSON):**
-    ```json
-    {
-        "email": "9876543210", 
-        "password": "StrongPassword123!"
-    }
-    ```
-* **Success Response (200 OK):**
-    ```json
-    {
-        "refresh": "eyJ0eXAi...",
-        "access": "eyJ0eXAi...",
-        "role": "employee",
-        "email": "sagar@example.com",
-        "full_name": "Sagar Kumar"
-    }
-    ```
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `POST` | `/api/email/verify/` | OTP se verify karo | ❌ |
+| `POST` | `/api/email/resend-otp/` | OTP dobara bhejo | ❌ |
 
-#### 3. Refresh Access Token
-* **Endpoint:** `/api/token/refresh/`
-* **Method:** `POST`
-* **Description:** Submits a valid refresh token to obtain a new access token.
+### Password Management
 
-#### 4. Secure Logout
-* **Endpoint:** `/api/logout/`
-* **Method:** `POST`
-* **Headers Required:** `Authorization: Bearer <access_token>`
-* **Description:** Blacklists the provided refresh token, effectively killing the session backend-side.
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `POST` | `/api/password/reset/` | OTP request karo | ❌ |
+| `POST` | `/api/password/reset/confirm/` | OTP + new password | ❌ |
+| `POST` | `/api/password/change/` | Old password se change | ✅ |
+
+### Profile & Dashboards
+
+| Method | Endpoint | Description | Auth Required |
+|--------|----------|-------------|---------------|
+| `GET/PATCH` | `/api/profile/` | Profile dekho/update karo | ✅ |
+| `GET` | `/api/protected/` | Any logged-in user | ✅ |
+| `GET` | `/api/vendor/dashboard/` | Approved Vendor only | ✅ Vendor |
+| `GET` | `/api/admin/dashboard/` | Admin only | ✅ Admin |
 
 ---
 
-### Dashboard & RBAC Endpoints
+## 📬 Request / Response Examples
 
-All endpoints below require the `Authorization` header. Format: `Bearer <your_access_token>`.
+### Register — Customer
 
-#### 5. Basic Protected Data
-* **Endpoint:** `/api/protected/`
-* **Method:** `GET`
-* **Permissions:** `IsAuthenticated`
-* **Access:** Any valid logged-in user (Employee, Manager, Admin).
+```http
+POST /api/register/
+Content-Type: application/json
 
-#### 6. Manager Dashboard Data
-* **Endpoint:** `/api/manager-dashboard/`
-* **Method:** `GET`
-* **Permissions:** `IsAuthenticated` & `IsManagerUser`
-* **Access:** Only users with `role='manager'` (or 'admin' if configured hierarchically).
-* **Error Response (403 Forbidden):** If accessed by an Employee.
+{
+    "full_name": "Sagar Kumar",
+    "email": "sagar@example.com",
+    "mobile": "9876543210",
+    "password": "StrongPass@123",
+    "role": "customer"
+}
+```
 
-#### 7. Admin Control Data
-* **Endpoint:** `/api/admin-dashboard/`
-* **Method:** `GET`
-* **Permissions:** `IsAuthenticated` & `IsAdminUser`
-* **Access:** Strictly limited to `role='admin'`.
+```json
+{
+    "message": "Registration successful! Email pe OTP bheja gaya hai.",
+    "email": "sagar@example.com",
+    "role": "customer"
+}
+```
+
+### Register — Vendor
+
+```http
+POST /api/register/
+Content-Type: application/json
+
+{
+    "full_name": "Rahul Sharma",
+    "email": "rahul@shop.com",
+    "password": "StrongPass@123",
+    "role": "vendor",
+    "shop_name": "Rahul Electronics",
+    "shop_description": "Best electronics shop in town"
+}
+```
+
+### Login
+
+```http
+POST /api/login/
+Content-Type: application/json
+
+{
+    "email": "sagar@example.com",
+    "password": "StrongPass@123"
+}
+```
+
+```json
+{
+    "access": "eyJ0eXAiOiJKV1QiLCJhbGci...",
+    "refresh": "eyJ0eXAiOiJKV1QiLCJhbGci...",
+    "role": "customer",
+    "email": "sagar@example.com",
+    "full_name": "Sagar Kumar",
+    "is_email_verified": false
+}
+```
+
+> Mobile se bhi login kar sakte ho: `"email": "9876543210"`
+
+### Email Verify
+
+```http
+POST /api/email/verify/
+Content-Type: application/json
+
+{
+    "email": "sagar@example.com",
+    "otp": "483920"
+}
+```
+
+### Google Login
+
+```http
+POST /api/auth/google/
+Content-Type: application/json
+
+{
+    "id_token": "Google-frontend-se-mila-id_token"
+}
+```
 
 ---
 
-## 8. Role-Based Access Control (RBAC) Details
+## 👥 Role System
 
-The authorization logic is physically separated from the business logic views. We utilize custom permission classes located in `jwtapp/permissions.py`.
+```
+Admin
+  └── Sab kuch access
+  └── Vendor approve/disapprove kar sakta hai
+  └── /api/admin/dashboard/
+
+Vendor (approved)
+  └── /api/vendor/dashboard/
+  └── Apna shop manage kar sakta hai
+
+Customer
+  └── /api/protected/ (any logged-in user)
+  └── Apna profile dekh/update kar sakta hai
+```
+
+### Permission Classes (apne views mein use karo)
 
 ```python
-# Conceptual Example of Custom Permission
-from rest_framework import permissions
+from jwtapp.permissions import (
+    IsAdminUser,      # sirf admin
+    IsVendorUser,     # sirf approved vendor
+    IsVendorOrAdmin,  # vendor ya admin dono
+    IsCustomerUser,   # sirf customer
+    IsEmailVerified,  # sirf verified email
+)
 
-class IsManagerUser(permissions.BasePermission):
-    message = "Access Denied. Operational level: Manager required."
-    
-    def has_permission(self, request, view):
-        return bool(request.user and request.user.is_authenticated and request.user.role == 'manager')
+# Example
+class MyView(APIView):
+    permission_classes = [IsAuthenticated, IsVendorUser]
 ```
-To utilize this in any view, simply declare it in the `permission_classes` tuple:
-`permission_classes = [IsAuthenticated, IsManagerUser]`
-
-Changing a user's role:
-1. Navigate to `http://127.0.0.1:8000/admin/`.
-2. Log in with Superuser credentials.
-3. Click on "Users", select the target user.
-4. Under "Personal Info", change the dropdown Role from Employee to Manager/Admin. Save.
 
 ---
 
-## 9. Security Mechanisms & Threat Mitigation
+## 🛡️ Security
 
-### Brute-Force Lockout (Django Axes)
-To defend against automated bot attacks attempting to guess passwords, `django-axes` is deeply integrated.
-* **Configuration (`settings.py`):**
-    * `AXES_FAILURE_LIMIT = 5`: Triggers a total account/IP lockout after 5 consecutive failed attempts.
-    * `AXES_COOLOFF_TIME = 1`: The lockout lasts exactly 1 hour.
-    * `AXES_RESET_ON_SUCCESS = True`: If a user logs in successfully on the 4th attempt, the failure counter resets to zero.
-* **Admin Intervention:** If a legitimate user is locked out, the administrator can flush the locks via terminal: `python manage.py axes_reset`.
+| Feature | Config |
+|---|---|
+| Brute Force | 5 failed attempts → IP + account lock (1 hr) |
+| JWT Blacklist | Logout pe refresh token invalid ho jaata hai |
+| OTP Expiry | 10 minutes |
+| UUID Primary Key | Integer IDs expose nahi hote |
+| .env secrets | SECRET_KEY, email credentials kabhi code mein nahi |
+| CORS | Development mein open, production mein restricted |
 
-### Custom Exception Handling
-A specialized utility (`jwtapp/utils.py`) intercepts unhandled backend errors and formats them into clean, sanitized JSON responses. This prevents Django's default HTML error pages from exposing stack traces and sensitive database information to the client side during a 500 Internal Server Error.
-
----
-
-## 10. Password Management & OTP Flow
-
-The system features a state-of-the-art password recovery mechanism. Instead of relying on obscure, long hash URLs sent via email, the system dispatches a clean, 6-digit One Time Password (OTP).
-
-### The Technical Flow:
-1.  **Request:** Client POSTs an email to `/api/password_reset/`.
-2.  **Generation:** The backend verifies the email. `django_rest_passwordreset` utilizes the `RandomNumberTokenGenerator` to create a 6-digit OTP (e.g., `839102`).
-3.  **Dispatch:** A Django signal (`reset_password_token_created`) is triggered in `views.py`. This signal captures the token and fires the `send_mail` function via the configured SMTP server.
-4.  **Verification:** The user receives the email, and submits the OTP along with a new password via a POST request to `/api/password_reset/confirm/`. The database updates the hashed password seamlessly.
+**Brute force lock reset karna ho toh:**
+```bash
+python manage.py axes_reset
+```
 
 ---
 
-## 11. Integrated Frontend Testing UI
+## 🚀 Production Checklist
 
-To prove the robustness of the backend architecture without requiring a massive React/Next.js setup, a comprehensive, single-file frontend (`index.html`) is provided. 
-
-**Features of the Testing UI:**
-* **Glassmorphism UI:** Designed with Tailwind CSS for a professional look.
-* **State Management:** Stores JWTs in browser `localStorage`.
-* **Dynamic Rendering:** Parses the base64 JWT payload in JavaScript to dynamically display the user's name and role on the dashboard.
-* **RBAC Simulation:** Contains interactive buttons to fetch Normal, Manager, and Admin data. If a user lacks the proper role, a `SweetAlert2` modal gracefully handles the HTTP 403 response.
-* **Integrated OTP Flow:** Features a "Forgot Password" link that chains two SweetAlert modal popups together—one for capturing the email, and a subsequent one for verifying the OTP and injecting the new password.
-
-**How to use:** Simply double-click the `index.html` file to open it in Chrome/Edge while the Django server is running locally.
+- [ ] `.env` mein `DEBUG=False`
+- [ ] `ALLOWED_HOSTS` mein apna domain add karo
+- [ ] `CORS_ALLOWED_ORIGINS` mein sirf frontend domain
+- [ ] SQLite se **PostgreSQL** migrate karo
+- [ ] **Gunicorn** + **Nginx** setup karo
+- [ ] `python manage.py collectstatic` run karo
+- [ ] HTTPS enforce karo
 
 ---
 
-## 12. Deployment Checklist
+## 🧑‍💻 Developer
 
-Before moving this application from localhost to a production environment (like AWS EC2, DigitalOcean, or Heroku), ensure the following architectural steps are taken:
-
-1.  **Environment Variables:** Never hardcode secrets. Move `SECRET_KEY`, `DEBUG`, `EMAIL_HOST_PASSWORD`, and Database credentials into a `.env` file and read them using `python-dotenv`.
-2.  **Toggle Debug Mode:** Set `DEBUG = False` in `settings.py`.
-3.  **Allowed Hosts:** Update `ALLOWED_HOSTS` to include your production domain (e.g., `['api.shopora.com']`).
-4.  **Database Migration:** Swap SQLite3 for a robust, concurrent database engine like PostgreSQL.
-5.  **Static Files:** Run `python manage.py collectstatic` and configure Nginx or AWS S3 to serve static assets (critical for the Django Admin panel UI).
-6.  **WSGI Server:** Django's default server is single-threaded. Run the application behind Gunicorn (`gunicorn jwtproject.wsgi:application`) and reverse-proxy it through Nginx.
+**Sagar Kumar**
+Python Backend · E-Commerce Infrastructure · Django REST Framework
 
 ---
 
-## 13. Troubleshooting & FAQs
-
-**Q: I am getting a `ModuleNotFoundError: No module named 'jwtapp.backends'` when I try to login.**
-**Fix:** Ensure that the file `jwtapp/backends.py` exists, is spelled correctly (with an 's' at the end), and contains the `EmailOrMobileBackend` class. Python's module resolution is strict about naming conventions.
-
-**Q: Every login attempt results in "Account locked: too many login attempts."**
-**Fix:** Django Axes has triggered its defense mechanism. Open your terminal, ensure the virtual environment is active, and run `python manage.py axes_reset` to flush the lock tracking database.
-
-**Q: The Forgot Password API throws `SMTPAuthenticationError` or `ConnectionRefusedError`.**
-**Fix:** Your Gmail configuration is incorrect. Google no longer allows basic password authentication for external apps. You must enable 2-Step Verification on your Google Account, search for "App Passwords", generate a specific 16-character string, and place it in the `EMAIL_HOST_PASSWORD` variable in `settings.py`.
-
-**Q: My frontend is getting CORS policy blocked errors.**
-**Fix:** Ensure that `corsheaders` is properly installed in `INSTALLED_APPS`, its middleware is placed *above* the `CommonMiddleware` in the `MIDDLEWARE` array, and that `CORS_ALLOW_ALL_ORIGINS = True` is set for local development testing.
-
----
-
-## 14. Developer Details
-
-* **Lead Architect:** Sagar Kumar
-* **Focus:** Python Backend Technologies, E-Commerce Infrastructure, System Automation.
-* **Status:** Continuous Integration & Development phase.
-
-*This documentation reflects a high-standard development lifecycle, optimized for clarity, security, and maintainability.*
+> ⭐ Agar helpful laga toh GitHub pe star do!
